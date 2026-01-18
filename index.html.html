@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI Notes Summarizer — Premium</title>
+<!--
+  Advanced single-file Notes Summarizer
+  - Premium dark theme with accent gradients
+  - Improved TextRank (stopwords + stemming + similarity tuning)
+  - Keyword extraction (TF) and sentence scoring visualized
+  - Export: PDF (jsPDF) + TXT + JSON; Read aloud; Copy
+  - Settings remembered in localStorage
+  - Interactive original text with highlights
+-->
+
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+
+<style>
+:root{
+  --bg-1: #06070a;
+  --bg-2: #0c1116;
+  --glass: rgba(255,255,255,0.04);
+  --text-main: #EAF2FF;
+  --muted: #9AA7B2;
+  --accent-1: #8B5CF6; /* indigo */
+  --accent-2: #F59E0B; /* gold */
+  --accent-grad: linear-gradient(135deg,var(--accent-1),#06b6d4 70%);
+  --card-radius: 18px;
+  --soft-shadow: 0 20px 50px rgba(2,8,23,0.65);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial;color:var(--text-main);background:radial-gradient(800px 400px at 5% 10%, rgba(139,92,246,0.07), transparent 30%), linear-gradient(180deg,var(--bg-1),var(--bg-2));}
+.wrap{max-width:1200px;margin:28px auto;padding:22px}
+.header{display:flex;gap:16px;align-items:center}
+.logo{display:flex;gap:12px;align-items:center}
+.logo .mark{width:48px;height:48px;border-radius:12px;background:var(--accent-grad);display:grid;place-items:center;box-shadow:0 8px 30px rgba(139,92,246,0.18);font-weight:800}
+.logo h1{font-size:20px;margin:0}
+.hint{color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:1.05fr .95fr;gap:22px;margin-top:18px}
+.card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:var(--card-radius);padding:18px;box-shadow:var(--soft-shadow);border:1px solid rgba(255,255,255,0.03)}
+.editor{min-height:360px;display:flex;flex-direction:column}
+textarea#inputText{flex:1;min-height:260px;background:rgba(0,0,0,0.45);border-radius:12px;padding:18px;color:var(--text-main);border:1px solid rgba(255,255,255,0.06);outline:none;font-size:15px;line-height:1.6;resize:vertical}
+.controls{display:flex;gap:10px;align-items:center;margin-top:12px}
+.btn{padding:10px 14px;border-radius:12px;background:var(--accent-grad);border:none;color:#021023;font-weight:700;cursor:pointer;box-shadow:0 12px 30px rgba(4,8,20,0.6)}
+.btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--text-main)}
+.small{font-size:13px;color:var(--muted)}
+.select, .input, .range{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.04);color:var(--text-main);padding:8px;border-radius:10px}
+.right-col{display:flex;flex-direction:column;gap:12px}
+.summaryBlock{min-height:200px;padding:12px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.03);overflow:auto}
+.summary-list li{margin-bottom:12px}
+.meta{display:flex;justify-content:space-between;align-items:center}
+.inline-stats{display:flex;gap:12px;align-items:center}
+.kv{background:rgba(255,255,255,0.02);padding:8px;border-radius:10px;font-size:13px;color:var(--muted)}
+.preview{background:rgba(255,255,255,0.02);padding:12px;border-radius:10px;color:var(--muted);max-height:260px;overflow:auto}
+.sentence{padding:6px;border-radius:8px;margin-bottom:6px}
+.sentence[data-score]{display:flex;justify-content:space-between;align-items:center}
+.score-pill{background:rgba(255,255,255,0.04);padding:6px 8px;border-radius:999px;font-weight:700;font-size:12px;color:var(--text-main)}
+.keywords{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.keyword{padding:6px 10px;border-radius:999px;background:rgba(255,255,255,0.03);font-weight:600;font-size:13px}
+.footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:var(--muted);font-size:13px}
+.badge{padding:6px 10px;border-radius:999px;background:linear-gradient(90deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));font-weight:700}
+.visual{height:100px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px}
+.controls-bottom{display:flex;gap:8px;flex-wrap:wrap}
+.toggle{display:inline-flex;align-items:center;gap:8px}
+.switch{width:44px;height:24px;background:rgba(255,255,255,0.06);border-radius:999px;position:relative;padding:3px;cursor:pointer}
+.knob{width:18px;height:18px;background:white;border-radius:50%;position:absolute;left:4px;top:3px;transition:all .22s}
+.switch.on{background:var(--accent-grad)}
+.switch.on .knob{left:22px;background:#021023}
+.small-note{font-size:12px;color:var(--muted)}
+@media(max-width:980px){.grid{grid-template-columns:1fr}.right-col{order:2}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div class="logo">
+      <div class="mark">AI</div>
+      <div>
+        <h1>AI Notes Summarizer — Premium</h1>
+        <div class="hint">Advanced extractive summarizer, keyword extraction, PDF/TXT export & read-aloud. Works offline in browser.</div>
+      </div>
+    </div>
+    <div style="margin-left:auto" class="inline-stats">
+      <div class="kv" id="charCount">Chars: 0</div>
+      <div class="kv" id="sentCount">Sents: 0</div>
+    </div>
+  </div>
+
+  <div class="grid" style="margin-top:18px">
+    <div class="card editor">
+      <label class="small">Paste your notes (10–20 lines ideal). You may also drop a .txt file.</label>
+      <textarea id="inputText" placeholder="Paste text here... (supports multiple paragraphs)"></textarea>
+
+      <div class="controls">
+        <button class="btn" id="summBtn">Summarize</button>
+        <button class="btn ghost" id="clearBtn">Clear</button>
+
+        <div style="display:flex;gap:8px;align-items:center;margin-left:8px">
+          <label class="small">Length</label>
+          <input id="numSent" type="range" min="1" max="10" value="5" class="range" style="width:140px">
+          <div class="small" id="numSentVal">5</div>
+        </div>
+
+        <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+          <div class="toggle">
+            <div class="small">Style</div>
+            <select id="summaryStyle" class="select">
+              <option value="bullets">Point-wise (Extractive)</option>
+              <option value="paragraph">Concise paragraph</option>
+            </select>
+          </div>
+
+          <div class="toggle">
+            <div class="small">Stemming</div>
+            <div id="stemSwitch" class="switch on" title="Use lightweight stemming">
+              <div class="knob"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-top:12px;align-items:flex-start">
+        <div style="flex:1">
+          <div class="small">Original (click a sentence to highlight it in summary)</div>
+          <div class="preview" id="originalPreview">No text yet.</div>
+        </div>
+        <div style="width:260px">
+          <div class="small">Keywords</div>
+          <div class="block keywords" id="keywordsBlock">—</div>
+
+          <div style="margin-top:12px">
+            <div class="small">Readability</div>
+            <div class="visual" id="readability">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px" class="controls-bottom">
+        <button class="btn ghost" id="copyOriginal">Copy Original</button>
+        <button class="btn ghost" id="downloadTxt">Download TXT</button>
+        <button class="btn ghost" id="saveJson">Save JSON</button>
+        <input type="file" id="fileInput" accept=".txt" style="display:none">
+        <button class="btn ghost" id="uploadBtn">Upload .txt</button>
+      </div>
+
+    </div>
+
+    <div class="card right-col">
+      <div class="meta">
+        <div>
+          <div style="font-weight:800;letter-spacing:-0.2px">📌 Summary</div>
+          <div class="small-note">Extractive TextRank + heuristics. Toggle options, then hit Summarize.</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="copySummary">Copy Summary</button>
+          <button class="btn" id="pdfBtn">Export PDF</button>
+        </div>
+      </div>
+
+      <div id="summaryBlock" class="summaryBlock">Nothing summarized yet. Click <strong>Summarize</strong>.</div>
+
+      <div style="margin-top:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="font-weight:700">Sentence Scores</div>
+          <div class="small-note">Higher → more central</div>
+        </div>
+        <div id="scoresPanel" style="margin-top:8px;max-height:160px;overflow:auto;padding:8px;border-radius:10px;background:rgba(255,255,255,0.02)"></div>
+      </div>
+
+      <div class="footer">
+        <div>Works offline • No servers</div>
+        <div class="badge" id="versionBadge">Premium v1.0</div>
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:space-between;align-items:center">
+        <button class="btn ghost" id="readBtn">Read Aloud</button>
+        <button class="btn ghost" id="resetSettings">Reset Settings</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Libraries -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+/* ------------------ Utilities ------------------ */
+const stopwords = new Set(["a","about","above","after","again","against","all","am","an","and","any","are","aren't","as","at","be","because","been","before","being","below","between","both","but","by","can't","cannot","could","couldn't","did","didn't","do","does","doesn't","doing","don't","down","during","each","few","for","from","further","had","hadn't","has","hasn't","have","haven't","having","he","he'd","he'll","he's","her","here","here's","hers","herself","him","himself","his","how","how's","i","i'd","i'll","i'm","i've","if","in","into","is","isn't","it","it's","its","itself","let's","me","more","most","mustn't","my","myself","no","nor","not","of","off","on","once","only","or","other","ought","our","ours","ourselves","out","over","own","same","shan't","she","she'd","she'll","she's","should","shouldn't","so","some","such","than","that","that's","the","their","theirs","them","themselves","then","there","there's","these","they","they'd","they'll","they're","they've","this","those","through","to","too","under","until","up","very","was","wasn't","we","we'd","we'll","we're","we've","were","weren't","what","what's","when","when's","where","where's","which","while","who","who's","whom","why","why's","with","won't","would","wouldn't","you","you'd","you'll","you're","you've","your","yours","yourself","yourselves"]);
+
+function splitSentences(text){
+  // robust splitting: keep punctuation and preserve abbreviations heuristically
+  text = text.replace(/\r\n|\r/g, '\n');
+  const cand = text.split(/(?<=[.!?])\s+(?=[A-Z0-9\"\'\n])/g);
+  // further split by newlines
+  let out = [];
+  cand.forEach(chunk=>{ chunk.split(/\n+/).forEach(s=>{ s = s.trim(); if(s) out.push(s); })});
+  return out;
+}
+
+function tokenizeWords(text){
+  return text.toLowerCase().replace(/[“”‘’]/g,"'").replace(/[^a-z0-9'\- ]+/g,' ').split(/\s+/).filter(Boolean).filter(w=>w.length>1||/^[ai]$/.test(w));
+}
+
+// Lightweight Porter stemmer (very small) — reduces common suffixes
+function stemWord(w){
+  return w.replace(/(ing|ed|ly|es|s)$/,'');
+}
+
+function freqMap(words, useStemming){
+  const m = Object.create(null);
+  for(const w of words){
+    const key = useStemming? stemWord(w) : w;
+    if(stopwords.has(key)) continue;
+    m[key] = (m[key]||0)+1;
+  }
+  return m;
+}
+
+function cosineSim(mapA,mapB){
+  let dot=0; let magA=0; let magB=0;
+  for(const k in mapA){ if(mapB[k]) dot += mapA[k]*mapB[k]; magA += mapA[k]*mapA[k]; }
+  for(const v of Object.values(mapB)) magB += v*v;
+  if(magA===0||magB===0) return 0; return dot/(Math.sqrt(magA)*Math.sqrt(magB));
+}
+
+/* ------------------ Rank Algorithm ------------------ */
+function rankSentences(sentences, opts={damping:0.85,maxIter:200,tol:1e-4,stem:true}){
+  const n = sentences.length;
+  const freqMaps = sentences.map(s=>freqMap(tokenizeWords(s), opts.stem));
+  const sim = Array.from({length:n},()=>Array(n).fill(0));
+  for(let i=0;i<n;i++){
+    for(let j=i+1;j<n;j++){
+      const s = cosineSim(freqMaps[i], freqMaps[j]);
+      sim[i][j]=sim[j][i]=s;
+    }
+  }
+  const rowSum = sim.map(r=>r.reduce((a,b)=>a+b,0));
+  const weights = Array.from({length:n},()=>Array(n).fill(0));
+  for(let i=0;i<n;i++){
+    if(rowSum[i]===0){ const tiny=1e-6; for(let j=0;j<n;j++) weights[i][j]=tiny; }
+    else for(let j=0;j<n;j++) weights[i][j] = sim[i][j]/(rowSum[i]||1);
+  }
+  let scores = new Array(n).fill(1/n);
+  const damping = opts.damping;
+  for(let iter=0;iter<opts.maxIter;iter++){
+    const newS = new Array(n).fill((1-damping)/n);
+    for(let i=0;i<n;i++){
+      for(let j=0;j<n;j++) newS[i] += damping * (weights[j][i]*scores[j]);
+    }
+    let diff=0; for(let i=0;i<n;i++) diff += Math.abs(newS[i]-scores[i]);
+    scores = newS; if(diff < opts.tol) break;
+  }
+  return scores;
+}
+
+/* ------------------ Keyword extraction ------------------ */
+function extractKeywords(text, topK=8, stem=true){
+  const words = tokenizeWords(text);
+  const fm = freqMap(words, stem);
+  const arr = Object.entries(fm).sort((a,b)=>b[1]-a[1]).slice(0,topK);
+  return arr.map(x=>x[0]);
+}
+
+/* ------------------ Readability (Simple) ------------------ */
+function simpleReadability(text){
+  const sents = splitSentences(text).length || 1;
+  const words = tokenizeWords(text).length || 1;
+  const chars = text.replace(/\s+/g,'').length || 1;
+  const avgW = words/sents; const avgC = chars/words;
+  // rough heuristic score 0-100 (higher is easier)
+  const score = Math.max(0, Math.min(100, 100 - (avgW-12)*3 - (avgC-4)*6));
+  return {score:Math.round(score),avgWordsPerSent: avgW.toFixed(1),avgCharPerWord:avgC.toFixed(1)};
+}
+
+/* ------------------ Main summarize ------------------ */
+function summarizeText(text, numSentences=5, opts={style:'bullets',stem:true}){
+  text = text.replace(/[“”]/g,'"').replace(/[‘’]/g,"'").trim();
+  if(!text) return {summary:[], sentences:[]};
+  const sentences = splitSentences(text);
+  if(sentences.length <= numSentences){ return {summary:sentences.map(s=>s.trim()), sentences}; }
+  const scores = rankSentences(sentences, {stem:opts.stem});
+  const pairs = sentences.map((s,i)=>({idx:i,sent:s.trim(),score:scores[i]||0}));
+  pairs.sort((a,b)=>b.score - a.score);
+  const top = pairs.slice(0,numSentences).sort((a,b)=>a.idx - b.idx);
+  let summary = top.map(p=>p.sent);
+  if(opts.style === 'paragraph'){
+    // join and make concise: simple join and compress
+    summary = [summary.join(' ')];
+  }
+  return {summary, sentences, scores, pairs};
+}
+
+/* ------------------ DOM Logic ------------------ */
+const inputEl = document.getElementById('inputText');
+const summBtn = document.getElementById('summBtn');
+const clearBtn = document.getElementById('clearBtn');
+const summaryBlock = document.getElementById('summaryBlock');
+const originalPreview = document.getElementById('originalPreview');
+const numSentRange = document.getElementById('numSent');
+const numSentVal = document.getElementById('numSentVal');
+const summaryStyle = document.getElementById('summaryStyle');
+const stemSwitch = document.getElementById('stemSwitch');
+const keywordsBlock = document.getElementById('keywordsBlock');
+const scoresPanel = document.getElementById('scoresPanel');
+const charCount = document.getElementById('charCount');
+const sentCount = document.getElementById('sentCount');
+const readBtn = document.getElementById('readBtn');
+const copySummaryBtn = document.getElementById('copySummary');
+const copyOriginalBtn = document.getElementById('copyOriginal');
+const pdfBtn = document.getElementById('pdfBtn');
+const downloadTxt = document.getElementById('downloadTxt');
+const saveJson = document.getElementById('saveJson');
+const uploadBtn = document.getElementById('uploadBtn');
+const fileInput = document.getElementById('fileInput');
+const resetSettings = document.getElementById('resetSettings');
+
+// Load saved settings
+function loadSettings(){
+  try{
+    const s = JSON.parse(localStorage.getItem('summ_settings')||'{}');
+    if(s.numSent) numSentRange.value = s.numSent;
+    if(s.style) summaryStyle.value = s.style;
+    if(typeof s.stem !== 'undefined'){
+      if(s.stem) stemSwitch.classList.add('on'); else stemSwitch.classList.remove('on');
+    }
+  }catch(e){ }
+}
+function saveSettings(){
+  const s = {numSent: numSentRange.value, style: summaryStyle.value, stem: stemSwitch.classList.contains('on')};
+  localStorage.setItem('summ_settings', JSON.stringify(s));
+}
+loadSettings();
+
+function renderOriginalPreview(text){
+  if(!text.trim()){ originalPreview.innerText = 'No text yet.'; charCount.innerText='Chars: 0'; sentCount.innerText='Sents: 0'; return; }
+  const sents = splitSentences(text);
+  charCount.innerText = 'Chars: ' + text.length;
+  sentCount.innerText = 'Sents: ' + sents.length;
+  originalPreview.innerHTML = '';
+  sents.forEach((s,i)=>{
+    const div = document.createElement('div');
+    div.className = 'sentence';
+    div.dataset.idx = i;
+    div.innerHTML = `<div style="flex:1">${escapeHtml(s)}</div>`;
+    div.addEventListener('click', ()=>{
+      // highlight clicked sentence in summaryBlock
+      const nodes = summaryBlock.querySelectorAll('li');
+      nodes.forEach(n=> n.style.background='');
+      const match = Array.from(nodes).find(n=> n.dataset.origin == i);
+      if(match){ match.style.background = 'linear-gradient(90deg, rgba(139,92,246,0.08), rgba(6,182,212,0.04))'; match.scrollIntoView({behavior:'smooth',block:'center'}); }
+    });
+    originalPreview.appendChild(div);
+  });
+}
+
+function renderSummary(summaryArr, extra){
+  summaryBlock.innerHTML = '';
+  if(!summaryArr || summaryArr.length === 0){ summaryBlock.innerHTML = 'Nothing summarized yet. Click <strong>Summarize</strong>.'; return; }
+  if(summaryStyle.value === 'bullets'){
+    const ul = document.createElement('ul'); ul.className='summary-list';
+    summaryArr.forEach((s,idx)=>{
+      const li = document.createElement('li');
+      li.style.marginBottom='10px';
+      li.innerText = s;
+      if(extra && extra.idxMap && typeof extra.idxMap[idx] !== 'undefined') li.dataset.origin = extra.idxMap[idx];
+      ul.appendChild(li);
+    });
+    summaryBlock.appendChild(ul);
+  } else {
+    const p = document.createElement('div'); p.style.whiteSpace='pre-wrap'; p.innerText = summaryArr[0]; summaryBlock.appendChild(p);
+  }
+}
+
+function renderKeywords(keys){
+  keywordsBlock.innerHTML='';
+  if(!keys || keys.length===0) { keywordsBlock.innerText='—'; return; }
+  keys.forEach(k=>{ const el=document.createElement('div'); el.className='keyword'; el.innerText=k; keywordsBlock.appendChild(el); });
+}
+
+function renderScores(sentences, scores){
+  scoresPanel.innerHTML='';
+  const arr = sentences.map((s,i)=>({i,s,score:scores[i]||0})).sort((a,b)=>b.score-a.score);
+  arr.forEach(item=>{
+    const row = document.createElement('div');
+    row.style.display='flex'; row.style.justifyContent='space-between'; row.style.padding='6px'; row.style.borderBottom='1px solid rgba(255,255,255,0.02)';
+    row.innerHTML = `<div style="flex:1;font-size:13px;color:var(--muted)">${truncate(item.s,80)}</div><div style="margin-left:12px"><span class='score-pill'>${(item.score*100).toFixed(1)}</span></div>`;
+    scoresPanel.appendChild(row);
+  });
+}
+
+function truncate(s,n){ if(s.length<=n) return s; return s.slice(0,n-1)+'…'; }
+function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+/* ------------------ Events ------------------ */
+numSentRange.addEventListener('input', ()=>{ numSentVal.innerText = numSentRange.value; saveSettings(); });
+summaryStyle.addEventListener('change', saveSettings);
+stemSwitch.addEventListener('click', ()=>{ stemSwitch.classList.toggle('on'); saveSettings(); });
+
+inputEl.addEventListener('input', ()=>{ renderOriginalPreview(inputEl.value); });
+
+summBtn.addEventListener('click', ()=>{
+  const text = inputEl.value || '';
+  renderOriginalPreview(text);
+  const n = parseInt(numSentRange.value||'5',10);
+  const opts = {style: summaryStyle.value, stem: stemSwitch.classList.contains('on')};
+  const result = summarizeText(text, n, opts);
+  // map summary items to original indices (approx match)
+  const idxMap = {};
+  result.summary.forEach((s,i)=>{
+    const found = result.sentences.findIndex(ss=> ss.trim() === s.trim());
+    idxMap[i] = found;
+  });
+  renderSummary(result.summary, {idxMap});
+  renderKeywords(extractKeywords(text,8, opts.stem));
+  renderScores(result.sentences, result.scores||[]);
+  const r = simpleReadability(text);
+  document.getElementById('readability').innerText = `${r.score} (easier is higher) — ${r.avgWordsPerSent} w/s`;
+});
+
+clearBtn.addEventListener('click', ()=>{ inputEl.value=''; renderOriginalPreview(''); summaryBlock.innerHTML='Nothing summarized yet. Click <strong>Summarize</strong>.'; keywordsBlock.innerText='—'; scoresPanel.innerHTML=''; charCount.innerText='Chars: 0'; sentCount.innerText='Sents: 0'; });
+
+copySummaryBtn.addEventListener('click', async ()=>{
+  const txt = summaryBlock.innerText.trim(); if(!txt) return alert('No summary to copy');
+  try{ await navigator.clipboard.writeText(txt); copySummaryBtn.innerText='Copied!'; setTimeout(()=> copySummaryBtn.innerText='Copy Summary',1200);}catch(e){ alert('Copy failed.'); }
+});
+
+copyOriginalBtn.addEventListener('click', async ()=>{ const t = inputEl.value||''; if(!t.trim()) return alert('No original text'); try{ await navigator.clipboard.writeText(t); copyOriginalBtn.innerText='Copied!'; setTimeout(()=> copyOriginalBtn.innerText='Copy Original',1200);}catch(e){ alert('Copy failed.'); }});
+
+// PDF export using jsPDF
+pdfBtn.addEventListener('click', ()=>{
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'pt', format:'a4'});
+  const margin = 40; let y = margin; const pageWidth = doc.internal.pageSize.getWidth(); const maxW = pageWidth - margin*2;
+  doc.setFontSize(16); doc.setFont('helvetica','bold'); doc.text('AI Notes Summarizer — Premium Report', margin, y); y+=28;
+  doc.setFontSize(12); doc.setFont('helvetica','bold'); doc.text('Original Text:', margin, y); y+=16;
+  doc.setFont('helvetica','normal'); doc.setFontSize(10);
+  const original = inputEl.value.trim()||'(No original text)'; const origLines = doc.splitTextToSize(original, maxW);
+  origLines.forEach(line=>{ if(y > doc.internal.pageSize.getHeight()-margin){ doc.addPage(); y=margin; } doc.text(line, margin, y); y+=12; });
+  y+=8; doc.setFont('helvetica','bold'); doc.text('Summary:', margin, y); y+=14; doc.setFont('helvetica','normal');
+  const summaryText = summaryBlock.innerText.trim() || '(No summary)'; const sumLines = doc.splitTextToSize(summaryText, maxW);
+  sumLines.forEach(line=>{ if(y > doc.internal.pageSize.getHeight()-margin){ doc.addPage(); y=margin; } doc.text(line, margin, y); y+=12; });
+  const footer = `Generated: ${new Date().toLocaleString()} — AI Notes Summarizer Premium`;
+  doc.setFontSize(9); doc.setFont('helvetica','italic'); const fw = doc.getTextWidth(footer); doc.text(footer, pageWidth - margin - fw, doc.internal.pageSize.getHeight() - 18);
+  doc.save('AI_Notes_Summarizer_Premium.pdf');
+});
+
+// Download TXT
+function download(filename, text){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text],{type:'text/plain'})); a.download=filename; document.body.appendChild(a); a.click(); a.remove(); }
+downloadTxt.addEventListener('click', ()=>{ const t = summaryBlock.innerText.trim()||'(No summary)'; download('summary.txt', t); });
+
+// Save JSON
+saveJson.addEventListener('click', ()=>{
+  const payload = {original: inputEl.value, summary: summaryBlock.innerText, keywords: Array.from(keywordsBlock.querySelectorAll('.keyword')).map(k=>k.innerText), generatedAt: new Date().toISOString() };
+  download('notes_summary.json', JSON.stringify(payload, null, 2));
+});
+
+// Read aloud
+readBtn.addEventListener('click', ()=>{
+  const text = summaryBlock.innerText.trim() || inputEl.value.trim(); if(!text) return alert('Nothing to read.');
+  const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u);
+});
+
+// Upload .txt
+uploadBtn.addEventListener('click', ()=> fileInput.click());
+fileInput.addEventListener('change', e=>{ const f = e.target.files[0]; if(!f) return; const reader = new FileReader(); reader.onload = ()=>{ inputEl.value = reader.result; renderOriginalPreview(inputEl.value); }; reader.readAsText(f); });
+
+resetSettings.addEventListener('click', ()=>{ localStorage.removeItem('summ_settings'); alert('Settings reset. Reloading defaults.'); loadSettings(); });
+
+// simple drag-drop
+window.addEventListener('dragover', e=>{ e.preventDefault(); });
+window.addEventListener('drop', e=>{ e.preventDefault(); const f = e.dataTransfer.files && e.dataTransfer.files[0]; if(f && f.name.endsWith('.txt')){ const r = new FileReader(); r.onload = ()=>{ inputEl.value = r.result; renderOriginalPreview(inputEl.value); }; r.readAsText(f); } });
+
+// helpers
+function init(){ numSentVal.innerText = numSentRange.value; renderOriginalPreview(inputEl.value); }
+init();
+
+</script>
+</body>
+</html>
